@@ -1,0 +1,42 @@
+# Large media files
+examples/*.mp4
+examples/*.mov
+examples/*.avi
+
+# Output frames and videos (large)
+outputs/frames_in/
+outputs/frames_out/
+outputs/frames_degreen/
+outputs/specific_frames/
+outputs/video_out/
+outputs/debug/
+
+# Keep specific_frames_out results
+!outputs/specific_frames_out/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.eggs/
+dist/
+build/
+*.so
+
+# Environments
+.env
+*.env
+venv/
+.venv/
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Third party repos (large)
+third_party_repos/
+
+# IDE
+.idea/
+.vscode/

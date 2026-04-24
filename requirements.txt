@@ -1,0 +1,29 @@
+# Core scientific stack
+numpy>=1.24.0
+scipy>=1.11.0
+scikit-image>=0.21.0
+Pillow>=10.0.0
+matplotlib>=3.7.0
+
+# Computer vision
+opencv-python>=4.8.0
+opencv-contrib-python>=4.8.0
+
+# Alpha matting
+pymatting>=1.1.12
+
+# Deep learning (for LoFTR)
+torch>=2.1.0
+torchvision>=0.16.0
+
+# LoFTR / Kornia
+kornia>=0.7.0
+
+# Config + CLI
+PyYAML>=6.0
+tqdm>=4.65.0
+
+# Optional: install from cloned repos
+# GCA-Matting: cd third_party_repos/GCA-Matting && pip install -r requirements.txt
+# LaMa:        cd third_party_repos/lama && pip install -r requirements.txt
+# E2FGVI:      cd third_party_repos/E2FGVI && pip install -r requirements.txt (CC BY-NC 4.0)

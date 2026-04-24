@@ -1,0 +1,127 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# scaffold_denet — master configuration
+# ─────────────────────────────────────────────────────────────────────────────
+
+io:
+  input_video: "examples/video_20260415_170737.mp4"
+  input_images: []                     # for --mode image, overridden by --input flag
+  output_dir: "outputs"
+  frames_in_dir: "outputs/frames_in"
+  frames_out_dir: "outputs/frames_out"
+  debug_dir: "outputs/debug"
+  video_out_dir: "outputs/video_out"
+  frame_ext: "png"
+  output_fps: 30                       # output video FPS (downsampled from 60)
+
+processing:
+  mode: "video"                        # "video" | "image" — overridden by --mode
+  reference_frame_idx: -1             # -1 = auto-select (sharpest frame in window)
+  temporal_window: 9                   # neighbor frames per fusion window (odd)
+  temporal_stride: 1                   # window stride when processing video
+  frame_sample_rate: 30               # process every Nth frame (30=~1fps for dev, 1=full)
+  gpu: true                           # use CUDA if available
+
+stage1_registration:
+  method: "auto"                       # "orb" | "loftr" | "auto" (orb → loftr fallback)
+  orb_nfeatures: 3000
+  orb_ratio_test: 0.75
+  orb_min_good_matches: 10
+  ransac_reproj_threshold: 3.0
+  inlier_ratio_threshold: 0.25        # below this → try LoFTR fallback
+  loftr_pretrained: "outdoor"
+  loftr_conf_threshold: 0.5
+  loftr_min_matches: 8
+  loftr_max_size: 640                 # resize longest side to this for speed
+  ecc_refine: false                   # ECC fine-tuning after ORB (slow, rarely needed)
+  ecc_num_levels: 3
+  ecc_num_iterations: 50
+
+stage2_green_confidence:
+  # HSV thresholds for green net (OpenCV H: 0-179, S/V: 0-255)
+  hsv_lower: [35, 40, 40]
+  hsv_upper: [85, 255, 255]
+  # ExG = 2*G - R - B (normalized)
+  exg_threshold: 0.05
+  # Combination weights (must sum to 1.0)
+  hsv_weight: 0.6
+  exg_weight: 0.4
+  # Pre-blur before thresholding (reduces fine-mesh noise)
+  blur_kernel: 5
+  # Morphological ops on confidence map
+  morph_close_kernel: 7              # close holes in net mesh gaps
+  morph_open_kernel: 3               # remove isolated noise blobs
+  # Trimap thresholds
+  trimap_fg_threshold: 0.55          # above → definite foreground (net)
+  trimap_bg_threshold: 0.2           # below → definite background
+  trimap_erode_px: 5                 # erosion of FG region
+  trimap_dilate_px: 15               # dilation to form unknown band
+
+stage3_matting:
+  method: "knn"                       # "knn" | "cf" (closed-form)
+  alpha_clip_low: 0.02
+  alpha_clip_high: 0.98
+  foreground_estimate: true          # run estimate_foreground_ml after matting
+  matting_max_size: 640              # resize longest side to this before PyMatting (0=no resize); 640 is ~9x faster than 1920
+  # GCA-Matting (optional upgrade, requires cloned repo + Adobe checkpoint)
+  gca_enabled: false
+  gca_checkpoint: "third_party_repos/GCA-Matting/checkpoints/gca-dist-all-data/gca-dist-all-data.pth"
+  gca_config: "third_party_repos/GCA-Matting/config/gca-dist-all-data.toml"
+
+stage4_scaffold_protect:
+  method: "lsd_hough"                 # "lsd" | "hough" | "lsd_hough"
+  # CLAHE pre-processing
+  clahe_clip_limit: 2.0
+  clahe_tile_size: 8
+  # LSD filtering — use longer min_length to ignore fine net mesh lines
+  lsd_min_length: 80
+  lsd_angle_tolerance: 15            # degrees tolerance from allowed angles
+  lsd_allowed_angles: [0, 45, 90, 135]
+  # Hough fallback (when LSD returns < lsd_min_lines)
+  lsd_min_lines: 5
+  hough_threshold: 80
+  hough_min_line_length: 80
+  hough_max_line_gap: 8
+  canny_low: 50
+  canny_high: 150
+  # Mask post-processing — smaller dilation to avoid over-protecting
+  line_thickness: 5
+  dilate_kernel: 5
+  dilate_iterations: 1
+  temporal_protect_union: true       # OR masks across temporal window frames
+
+stage5_fusion:
+  weight_tau: 0.1                    # minimum weight to count a candidate pixel
+  min_candidates: 1                  # pixels with fewer candidates → residual mask
+  patch_radius: 3                    # NCC patch half-size in pixels
+  ncc_ignore_protected: true         # exclude protected pixels from NCC
+  ncc_floor: 0.0                     # clamp negative NCC to this
+
+stage6_inpaint:
+  method: "cv2"                      # "cv2" | "lama" | "none"
+  cv2_inpaint_radius: 15            # Telea radius for opaque fiber inpainting (fibers are thin)
+  cv2_max_hole_area: 5000           # skip inpainting holes larger than this (pixels); large = gray blob artifact
+  decontam_alpha_hi: 0.75          # alpha above this AND high sat → add to fiber inpaint mask
+  decontam_sat_thresh: 40          # HSV saturation (0-255) min to treat pixel as net (matches stage2 S lower bound)
+  decontam_min_suppress: 0.85      # minimum suppression floor for confirmed net-green pixels; 0.85→max S_out=38 (near-gray)
+  decontam_protect_suppress: 0.6   # lighter suppression for protect_mask pixels that are also net-green
+  # LaMa
+  lama_repo: "/Users/leo/Projects/weiwei/vendor/lama"
+  lama_checkpoint: "/Users/leo/Projects/weiwei/vendor/lama/big-lama"
+  lama_config: "/Users/leo/Projects/weiwei/vendor/lama/configs/prediction/default.yaml"
+  lama_python: "/opt/homebrew/anaconda3/envs/os_env/bin/python"
+  lama_min_hole_area: 50            # skip holes smaller than this (pixels)
+  # E2FGVI (optional — CC BY-NC 4.0, non-commercial only)
+  e2fgvi_enabled: false
+  e2fgvi_repo: "third_party_repos/E2FGVI"
+  e2fgvi_model: "third_party_repos/E2FGVI/release_model/E2FGVI-HQ-CVPR22.pth"
+  e2fgvi_neighbor_stride: 5
+  e2fgvi_ref_stride: 10
+
+debug:
+  save_registration: true
+  save_green_conf: true
+  save_alpha: true
+  save_protect_mask: true
+  save_fusion_weights: true
+  save_compare_panel: true
+  downsample_debug: 2               # save debug images at 1/N resolution
